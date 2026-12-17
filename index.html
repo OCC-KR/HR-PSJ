@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fafaf8">
+  <meta name="description" content="IBM HR 데이터를 활용한 현장 팀장용 이직 진단 대시보드">
+  <title>이직 시그널 | IBM HR 대시보드</title>
+  <link rel="preload" href="fonts/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/SpaceGrotesk.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script src="data.js" defer></script>
+  <script src="terrain.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#overview">본문 바로가기</a>
+  <header class="topbar">
+    <div class="top-inner">
+      <a class="brand" href="#overview"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Retention<em>Lab</em></a>
+      <nav class="nav" aria-label="대시보드 메뉴">
+        <a href="#overview" aria-current="location">이직 현황</a>
+        <a href="#signals">근속 × 야근</a>
+        <a href="#roles">직무별 비교</a>
+        <a href="#actions">팀장 실행안</a>
+      </nav>
+      <div class="top-actions">
+        <span class="connection" id="connection" role="status" data-state="loading"><i></i><span>시트 연결 중</span></span>
+        <button class="button primary" id="open-deck" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H3zM12 17v4M8 21h8"/><path d="m10 8 4 2.5-4 2.5z"/></svg>발표 모드</button>
+      </div>
+    </div>
+  </header>
+  <main id="overview">
+    <div class="load-panel panel" id="load-panel" aria-live="polite"><p id="load-text">교수님 Google Sheets에서 데이터를 불러오는 중입니다.</p><button class="button" type="button" data-reload hidden>다시 불러오기</button></div>
+    <div id="dashboard" hidden>
+      <div class="intro">
+        <div class="headline">
+          <div class="source-line">IBM HR Analytics</div>
+          <h1>근속과 야근에 따른 이직 분석</h1><p id="hero-summary"></p></div>
+        <div class="filters" aria-label="데이터 필터">
+          <label>부서<select id="department" aria-label="부서"></select></label>
+          <label>직무<select id="role" aria-label="직무"></select></label>
+          <button class="button reset" id="reset" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4 10a8 8 0 1 1 .5 5"/></svg>초기화</button>
+          <span id="scope" class="sr-only" aria-live="polite"></span>
+        </div>
+      </div>
+      <section class="kpis" id="kpis" aria-label="핵심 지표"></section>
+
+      <section class="signals-grid" id="signals" aria-label="근속과 야근에 따른 이직 분석">
+        <article class="panel terrain-panel" aria-labelledby="signal-title">
+          <header class="panel-head terrain-head">
+            <div><h2 id="signal-title">근속 구간별 이직 비율</h2></div>
+            <div class="toggle chart-toggle" aria-label="차트 보기 방식">
+              <button id="view-3d" type="button" aria-pressed="true">3D</button>
+              <button id="view-2d" type="button" aria-pressed="false">2D 표</button>
+            </div>
+          </header>
+          <div id="terrain"></div>
+          <div id="heat" hidden></div>
+        </article>
+        <article class="panel compare-panel">
+          <header class="panel-head"><div><h2>야근 여부별 격차</h2></div><button class="button compact" id="all-tenure" type="button">근속 전체</button></header>
+          <div id="comparison" aria-live="polite"></div>
+        </article>
+      </section>
+
+      <section class="panel roles-panel" id="roles" aria-labelledby="roles-title">
+        <header class="panel-head roles-head">
+          <div><h2 id="roles-title">직무별 이직 순위</h2><p>직무를 선택하면 상단 지표와 근속 구간별 차트에 반영됩니다.</p></div>
+          <div class="roles-controls">
+            <div class="toggle" role="group" aria-label="직무별 정렬 기준">
+              <button id="by-rate" type="button" aria-pressed="true">이직 비율</button>
+              <button id="by-count" type="button" aria-pressed="false">이직 인원</button>
+            </div>
+            <div class="toggle" role="group" aria-label="직무 비교 보기 방식">
+              <button id="roles-3d" type="button" aria-pressed="true">3D</button>
+              <button id="roles-table-view" type="button" aria-pressed="false">표</button>
+            </div>
+          </div>
+        </header>
+        <div id="role-board"></div>
+        <div id="role-table" hidden></div>
+      </section>
+
+      <section class="actions-section" id="actions" aria-labelledby="actions-title">
+        <header><div class="overline">팀장 실행안</div><h2 id="actions-title">다음 팀 회의에서 확인할 세 가지</h2><p id="action-evidence"></p></header>
+        <div class="actions-grid">
+          <article class="panel action-card"><div class="action-when">이번 주</div><h3>근속 0–2년 직원의 야근 분포 확인</h3><p>최근 4주 야근 시간을 근속 구간과 업무 유형별로 집계해 어떤 업무에 부담이 몰렸는지 확인합니다.</p><p class="action-owner">팀장 · 운영 담당</p></article>
+          <article class="panel action-card"><div class="action-when">다음 2주</div><h3>업무 재배분과 온보딩 점검</h3><p>근속 0–2년 직원과의 1:1에서 업무 병목과 지원 필요성을 확인하고, 반복 야근이 생기는 과업을 재배분합니다.</p><p class="action-owner">팀장 · 온보딩 담당</p></article>
+          <article class="panel action-card"><div class="action-when">4주 뒤</div><h3>운영 변화 추적</h3><p>근속 0–2년 직원의 평균 야근 시간과 반복 야근 인원 비중을 같은 방식으로 다시 측정해 조정 전후를 비교합니다.</p><p class="action-owner">팀장 · HR 파트너</p></article>
+        </div>
+      </section>
+
+      <details class="panel methodology" id="method">
+        <summary>지표 정의와 분석 범위</summary>
+        <dl>
+          <dt>관측 이직 비율</dt><dd>선택 집단의 이직 표시(1) 인원 ÷ 같은 집단의 전체 인원 × 100. 특정 기간의 이직률을 산출할 날짜 정보는 제공되지 않습니다.</dd>
+          <dt>비교 기준</dt><dd>선택한 부서와 직무의 모든 근속 구간에서 같은 축 범위를 사용합니다. 핵심 지표의 기준선은 부서·직무 필터를 적용하기 전 전체 시트입니다. 근속은 회사 근속연수를 0–2년, 3–5년, 6–10년, 11년 이상으로 묶었습니다.</dd>
+          <dt>소표본 표시</dt><dd>집단 인원이 20명 미만이면 비율과 비교 격차는 생략하고 인원은 표시합니다. 20명은 소표본 해석에 주의하도록 둔 표시 기준입니다.</dd>
+          <dt>해석 범위</dt><dd>집단별 기술통계입니다. 직무 구성, 근속 분포 등 다른 변수의 영향이 포함될 수 있습니다. 야근의 인과효과나 개인별 이직 가능성은 이 자료로 판단할 수 없습니다.</dd>
+          <dt>직무와 부서</dt><dd>직무별 비교는 선택 부서 전체에서 비교합니다. 직무 필터로 하나를 고르면 그 행을 강조하고, 현황과 근속·야근 차트를 해당 직무로 좁힙니다.</dd>
+          <dt>데이터 연결</dt><dd>IBM의 가상 직원 데이터입니다. 페이지를 열거나 새로고침할 때 교수님 Google Sheets에서 이직, 부서, 직무, 야근 여부, 회사 근속연수를 직접 조회합니다. <span id="loaded-at"></span></dd>
+        </dl>
+      </details>
+
+      <footer class="footer"><span>IBM HR Analytics Employee Attrition &amp; Performance</span><div><a id="source" target="_blank" rel="noopener noreferrer">교수님 Google Sheets</a><button class="text-button" type="button" data-reload>시트 새로고침</button></div></footer>
+    </div>
+  </main>
+
+  <dialog id="deck" aria-labelledby="deck-title">
+    <header class="deck-header"><span class="brand">Retention<em>Lab</em></span><button class="button" id="close-deck" type="button">발표 종료 <kbd>Esc</kbd></button></header>
+    <div class="deck-body" id="deck-body"></div>
+    <footer class="deck-controls"><button type="button" class="button" id="prev-slide">이전 <kbd>←</kbd></button><div id="deck-pages" aria-label="발표 페이지"></div><button type="button" class="button primary" id="next-slide">다음 <kbd>→</kbd></button></footer>
+  </dialog>
+  <noscript>이 대시보드는 Google Sheets 데이터를 불러오기 위해 JavaScript가 필요합니다.</noscript>
+</body>
+</html>
