@@ -475,3 +475,79 @@ button.role-rank-row:hover, .role-rank-row.chosen { background: #2a464a; border-
 .sample-caution { color: #914319; font-size: .91em; font-weight: 620; }
 .terrain-sample { font-size: .84rem; margin: 6px 0 0; color: #ffd3ad; }
 .rank-sample { display: block; font-size: .76rem; color: #ffce9e; font-weight: 540; margin-top: 2px; }
+
+/* Pay, overtime and tenure */
+.kpi:nth-child(-n+2) small{font:530 .53em var(--numeric);margin-left:.16em}
+.kpi:nth-child(3) .kpi-value{color:#bd432c}
+.kpi:nth-child(4) .kpi-value{color:#167466}
+.terrain-tools,.pay-panel .panel-head,.terrain-head{flex-wrap:wrap}
+.terrain-legend{gap:6px 15px;flex-wrap:wrap;font-size:.86rem}
+.terrain-legend i{margin-right:5px}
+.terrain-help{font-size:.81rem}
+.terrain-tooltip{max-width:95%}
+.terrain-panel .terrain-ranges button[aria-pressed=true]{background:#f4fcfa;color:#132724}
+.heat-scroll{overflow:auto}
+.heat-table{min-width:478px}
+.heat-table th:first-child{width:14%}
+.heat-table th{width:21.5%}
+.comparison{padding:0}
+.comparison .panel-head h2{font-size:clamp(1.12rem,1.5vw,1.54rem);margin:0}
+.tag-tenure{font:650 .96rem var(--numeric);color:var(--green);white-space:nowrap}
+.gap{margin:18px 0 5px}
+.bar-label label,.bar-label label i{display:flex;align-items:center;gap:7px}
+.bar-label label i{font:650 .78rem var(--numeric);justify-content:center;color:white;width:22px;height:22px;border-radius:4px}
+.bar-label select,.controls select{font-weight:640;border:1px solid var(--line);background:white;border-radius:5px;padding:5px 8px;color:var(--ink);font-size:.92rem}
+.bar-track{height:9px;margin-top:8px}
+.pay-key{padding-top:15px;border-top:1px solid var(--line);margin-top:auto;font-size:.9rem}
+.pay-key p{font-size:.84rem;color:var(--muted);margin-top:4px}
+.pay-panel{padding:24px;margin-top:18px}
+.slope-content,.sim-grid{display:grid;grid-template-columns:1.35fr 1fr;gap:4%;align-items:center;margin-top:18px}
+.slopes{display:block;width:100%;height:auto;max-height:325px;stroke:none;fill:var(--ink);font:650 15px var(--numeric)}
+.slopes .scale{fill:#687472;font-size:12px;font-weight:450}
+.slope-info article{border-top:1px solid var(--line);padding:12px 0 15px}
+.slope-info header,.sim-grid article header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.slope-info b{font-weight:700}
+.slope-info b::before{content:'';width:22px;border-top:3px solid var(--accent);display:inline-block;vertical-align:middle;margin-right:8px}
+.slope-info article:nth-child(2) b::before{border-top-style:dashed}
+.slope-info strong,.sim-grid strong{color:var(--accent);font:650 clamp(1.6rem,2.25vw,2.4rem)/1.2 var(--numeric);letter-spacing:-.055em}
+.slope-info p,.sim-grid p,.sim-result p{font-size:.92rem;color:var(--muted);margin-top:5px}
+.slope-info>p{font-size:.85rem}
+.sim-grid{grid-template-columns:1fr 1fr;gap:18px}
+.sim-grid article{padding:20px;background:#f5f7f4;border-top:3px solid var(--accent);border-radius:3px 3px 9px 9px;min-width:0}
+.sim-grid h3{font-size:1.32rem}
+.sim-grid strong{font-size:clamp(2rem,3vw,3.4rem)}
+.controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:15px 0 21px}
+.controls label{font-size:.86rem;font-weight:600;color:var(--muted)}
+.controls select{width:100%;min-height:39px;margin-top:5px}
+.meter{height:10px;border-radius:3px;background:#e3e9e5;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--accent)}
+.sim-result{margin-top:18px;padding:18px 22px;border-radius:7px;color:white;background:#1a292b}
+.sim-result strong{font-size:1.25rem;letter-spacing:-.04em}
+.sim-result p{color:#c4d4d2}
+.deck-body .pay-panel{margin:0}
+.deck-body .panel-head h2{font-size:1.28rem;letter-spacing:-.04em}
+.deck-body .deck-opening{padding:4%}
+@media(max-width:1210px){.nav{gap:17px}.terrain-legend{gap:6px 10px}.terrain-tools{gap:7px}.top-inner{gap:10px}.connection{font-size:.75rem}.camera-controls button{padding-inline:8px}}
+@media(max-width:940px){.top-actions .button{padding-inline:9px}.brand{font-size:1.45rem}.nav{gap:12px}.nav a{font-size:.86rem}.slope-content{grid-template-columns:1.13fr 1fr}.pay-panel{padding:17px}.sim-grid article{padding:14px}}
+@media(max-height:850px) and (min-width:811px){
+.gap{margin:9px 0 2px;font-size:2.95rem}.bar-track{height:7px;margin-top:4px}
+.pay-key{padding-top:8px}.deck-body .terrain-tools{margin-top:0}.deck-body .pay-panel{padding:14px 20px}.deck-body .slopes{max-height:255px}
+}
+@media(max-width:810px){
+.nav{justify-content:space-between;flex-wrap:nowrap;gap:12px;overflow-x:auto;scrollbar-width:none}.nav a{white-space:nowrap}
+.slope-content,.sim-grid{grid-template-columns:1fr;gap:18px}.range-choice{display:flex;flex-wrap:wrap}
+.deck-controls{flex-wrap:wrap}.deck-controls #deck-pages{gap:0}
+.terrain-legend{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px}
+}
+@media(max-width:520px){
+.nav a{font-size:.77rem}.nav{gap:10px}.kpi-label{font-size:.79rem}
+.kpi-note{font-size:.76rem}.kpi{padding-right:0}
+.terrain-legend{font-size:.78rem;gap:3px 10px}.terrain-tools{align-items:center}
+.controls{gap:6px}.controls select{font-size:.84rem;padding:5px 2px}
+.sim-grid article,.pay-panel{padding:13px}.sim-result{padding:15px}
+.range-choice button{padding:5px 8px}.range-choice{gap:0}
+.deck-controls #deck-pages{order:-1;width:100%;justify-content:space-between}
+.page-dot{min-height:34px}.deck-body .panel-head h2{font-size:1.1rem}
+.deck-body .deck-opening{gap:14px}.deck-opening small{font-size:.85rem}
+.deck-body .deck-opening span{font-size:.9rem}.deck-body .deck-opening strong{font-size:1.6rem}
+}

@@ -21,28 +21,18 @@
   const displayable = stat => stat.n > 0;
   const smallSample = stat => displayable(stat) && stat.n < SMALL_SAMPLE_LIMIT;
   const sampleNote = stat => smallSample(stat) ? ' · 소표본' : '';
-  function earlyRates(early) {
-    return ['Yes', 'No'].map(flag => {
-      const stat = early[flag];
-      return (flag === 'Yes' ? '야근군 ' : '비야근군 ') +
-        (stat.n ? pct(stat.rate) + (smallSample(stat) ? ' (' + stat.n + '명 · 소표본)' : '') : '해당 없음');
-    }).join(', ');
-  }
   const names = (dictionary, key) => dictionary[key] ?? key;
   const options = (list, dictionary, label) => '<option value="">' + label + '</option>' +
     list.map(key => '<option value="' + html(key) + '">' + html(names(dictionary, key)) + '</option>').join('');
   const distinct = (items, key) => [...new Set(items.map(item => item[key]))].sort();
 
   let rows = [];
-  let baseline;
   let invalid = 0;
-  let selectedTenure = 0;
   let sortKey = 'rate';
   let deckRoleSort = 'rate';
   let slide = 0;
   let mainTerrain;
   let deckTerrain;
-  let deckTenure = 0;
 
   const department = byId('department');
   const role = byId('role');
@@ -67,114 +57,99 @@
     if ([...role.options].some(option => option.value === preferred)) role.value = preferred;
   }
 
-  function overtimeStats(group, tenure = null) {
-    const eligible = tenure === null ? group : group.filter(row => row.tenureGroup === tenure);
-    return Object.fromEntries(['No', 'Yes'].map(flag => [
-      flag, summarize(eligible.filter(row => row.overtime === flag))
-    ]));
-  }
 
-  function heroSummary(early) {
-    if (!displayable(early.Yes) || !displayable(early.No)) {
-      return '근속 0–2년 · ' + earlyRates(early) + ' · 두 집단 모두 인원이 있을 때만 격차를 계산합니다.';
-    }
-    const gap = early.Yes.rate - early.No.rate;
-    if (smallSample(early.Yes) || smallSample(early.No)) {
-      return '근속 0–2년 · ' + earlyRates(early) + ' · 격차 <strong>' + pp(gap) +
-        '</strong> <span class="sample-caution">20명 미만 집단은 해석에 주의하세요.</span>';
-    }
-    const direction = gap > 0 ? '높습니다' : '낮습니다';
-    return '근속 0–2년 야근군의 이직 비율은 <b>' + pct(early.Yes.rate) + '</b>' +
-      (gap ? '로, 비야근군보다 <strong>' + Math.abs(gap).toFixed(1) + '%p</strong> ' + direction + '.' : '로 비야근군과 같습니다.');
+  const labels = ['상위 · 비야근', '하위 · 비야근', '상위 · 야근', '하위 · 야근'];
+  const tones = ['#50d4bd','#76aeff','#ffab50','#ff705a'];
+  const inks = ['#167d70','#406fba','#bc5a0b','#c63f31'];
+  function selectBar(state, index, flag) {
+    state.tenure = index;
+    if (flag != null && !state.pair.includes(flag)) state.pair[0] = flag;
   }
-
-  function metric(value, unit) {
-    return value === null ? '—' : value + '<small>' + unit + '</small>';
+  const start = () => ({ tenure: 0, pair: [3,0], sim: [[0,2],[0,1]] });
+  let main = start();
+  let story;
+  let medians = [];
+  const tabs = ['현황','근속','급여','비교','직무','질문'];
+  const gap = (a,b) => a.n && b.n ? a.rate - b.rate : null;
+  const delta = d => d === null ? '—' : pp(d);
+  const count = s => s.n ? ratio(s) + ' 이직' + sampleNote(s) : '해당 인원 없음';
+  const scopeText = () => html(scopeName()) + ' · ' + num(selectedRows().length) + '명';
+  const threshold = t => medians[t] == null ? '—' : num(medians[t]);
+  const titleFor = t => '근속 ' + tenureGroups[t].label;
+  const block = (group, t) => group.filter(r => r.tenureGroup === t);
+  function cells(group,t) {
+    const period = block(group,t);
+    return labels.map((title,flag) => {
+      const stat = summarize(period.filter(r => r.condition === flag));
+      return { ...stat, index:t, label:tenureGroups[t].label, flag, title, smallSample:smallSample(stat) };
+    });
   }
-
-  function gapMetric(value) {
-    return metric(value === null ? null : signed(value), '%p');
+  const allCells = group => tenureGroups.flatMap((_,i) => cells(group,i));
+  const opts = (list,value) => list.map((label,i)=>`<option value="${i}" ${i===value?'selected':''}>${label}</option>`).join('');
+  function heroSummary(group) {
+    const [highNo,lowNo,highYes,lowYes] = cells(group,0);
+    const d=gap(highYes,lowNo);
+    if (d===null) return '근속 0–2년의 급여 상위·야근과 하위·비야근 중 인원이 없는 조건이 있어요. 다른 근속 구간도 확인해 보세요.';
+    return `근속 0–2년 이직 비율은 급여 상위·야근 <strong>${pct(highYes.rate)}</strong>, 하위·비야근 <b>${pct(lowNo.rate)}</b>입니다.${smallSample(highYes)||smallSample(lowNo)?' (소표본 포함)':''}`;
   }
-
   function kpiCards(group) {
-    const stat = summarize(group);
-    const { Yes, No } = overtimeStats(group);
-    const validGap = displayable(Yes) && displayable(No);
-    const values = [
-      ['분석 대상', metric(num(stat.n), '명'), distinct(group, 'department').length +
-        '개 부서 · ' + distinct(group, 'role').length + '개 직무'],
-      ['이직 인원', metric(num(stat.left), '명'), '재직 ' + num(stat.n - stat.left) + '명'],
-      ['관측 이직 비율', metric(displayable(stat) ? stat.rate.toFixed(1) : null, '%'),
-        !displayable(stat) ? '해당 인원 없음' : group === rows ? '전체 직원 기준' :
-        '전체 대비 ' + pp(stat.rate - baseline.rate) + sampleNote(stat)],
-      ['야근 여부별 격차', gapMetric(validGap ? Yes.rate - No.rate : null),
-        '야근 ' + pct(Yes.rate) + ' · 비야근 ' + pct(No.rate) +
-          (smallSample(Yes) || smallSample(No) ? ' · 소표본 포함' : '')]
-    ];
-    return values.map(([label, value, note]) =>
-      '<article class="kpi"><div class="kpi-label">' + label +
-      '</div><div class="kpi-value">' + value + '</div><div class="kpi-note">' + note +
-      '</div></article>').join('');
+    const early=block(group,0);
+    const c=cells(group,0);
+    const cards=[['전체 근속 · 이직 비율',summarize(group)],['근속 0–2년 · 이직 비율',summarize(early)],
+      ['0–2년 · 급여 하위 + 야근',c[3]],['0–2년 · 급여 상위 + 비야근',c[0]]];
+    return cards.map(([label,s])=>`<article class="kpi"><div class="kpi-label">${label}</div>
+      <div class="kpi-value">${s.n?s.rate.toFixed(1)+'<small>%</small>':'—'}</div>
+      <div class="kpi-note">${count(s)}</div></article>`).join('');
   }
-
   function heatmap(group, tenure) {
-    function cell(stat, index, flag) {
-      const adequate = displayable(stat);
-      const active = index === tenure;
-      const shade = !adequate ? 'muted-cell' :
-        stat.rate >= 40 ? 'hot' : stat.rate >= 25 ? 'warm' : stat.rate >= 15 ? 'medium' : 'cool';
-      const attributes = ' type="button" data-tenure="' + index + '" data-flag="' + flag +
-        '" aria-pressed="' + active + '" aria-label="' + tenureGroups[index].label + ' ' +
-        (flag === 'Yes' ? '야근군' : '비야근군') + ', ' +
-        (adequate ? '관측 이직 비율 ' + pct(stat.rate) + ', ' + ratio(stat) + ' 이직' + sampleNote(stat) :
-          '해당 인원 없음') + '"';
-      return '<td><button' + attributes + ' class="heat-cell ' + shade + (active ? ' selected' : '') +
-        '"><strong>' + (adequate ? pct(stat.rate) : '—') + '</strong><small>' +
-        (stat.n ? ratio(stat) + sampleNote(stat) : '해당 없음') + '</small></button></td>';
+    return `<div class="heat-scroll"><table class="heat-table"><caption class="sr-only">급여 및 야근별 관측 이직 비율</caption>
+    <thead><tr><th>근속</th>${labels.map(l=>'<th>'+l+'</th>').join('')}</tr></thead><tbody>
+    ${tenureGroups.map(({label},i)=>`<tr><th>${label}</th>${cells(group,i).map(s=>{
+      const shade=!s.n?'muted-cell':s.rate>=40?'hot':s.rate>=25?'warm':s.rate>=15?'medium':'cool';
+      return `<td><button type="button" data-tenure="${i}" data-flag="${s.flag}" aria-label="${label} 급여 ${s.title} ${pct(s.rate)} ${count(s)}" aria-pressed="${i===tenure}" class="heat-cell ${shade} ${i===tenure?'selected':''}"><strong>${pct(s.rate)}</strong><small>${s.n?ratio(s)+sampleNote(s):'해당 없음'}</small></button></td>`;
+    }).join('')}</tr>`).join('')}</tbody></table></div><p class="chart-foot">이직 인원 / 집단 인원 · 셀을 누르면 해당 근속 구간을 비교합니다.</p>`;
+  }
+  function compareMarkup(group,state) {
+    const c=cells(group,state.tenure), [a,b]=state.pair.map(i=>c[i]),d=gap(a,b);
+    return `<div class="comparison"><div class="panel-head"><h2>두 조건의 이직 격차</h2><span class="tag-tenure">${tenureGroups[state.tenure].label}</span></div>
+    <div class="gap">${d===null?'—':signed(d)+'<small>%p</small>'}</div>
+    <p class="gap-note">${d===null?'양쪽에 인원이 있을 때 격차를 계산합니다.':'조건 A − 조건 B · 관측 이직 비율 차이'}</p>
+    <div class="bars">${[a,b].map((s,j)=>`<div class="bar-item">
+       <div class="bar-label"><label><i style="background:${inks[s.flag]}">${'AB'[j]}</i><select data-pair="${j}" aria-label="비교 ${'AB'[j]} 급여와 야근">${opts(labels,s.flag)}</select></label><strong>${pct(s.rate)}</strong></div>
+       <div class="bar-track"><i style="background:${inks[s.flag]};width:${s.rate??0}%"></i></div><small>${count(s)}</small></div>`).join('')}
+       <div class="axis"><span>0%</span><span>50%</span><span>100%</span></div></div>
+       <div class="pay-key"><b>${titleFor(state.tenure)} 월급여 중앙값　${threshold(state.tenure)}</b>
+       <p>구간 내 중앙값 미만은 하위, 이상은 상위입니다.</p></div></div>`;
+  }
+  function terrainMarkup(id) {
+    return `<div class="terrain-chart"><div class="terrain-tools">
+      <div class="terrain-legend">${labels.map((l,i)=>`<span><i style="background:${tones[i]}"></i>${l}</span>`).join('')}</div>
+      <div class="camera-controls"><button type="button" data-camera-home aria-pressed="true">전체 보기</button><button type="button" data-camera-focus aria-pressed="false">핵심 비교 보기</button></div></div>
+      <p class="terrain-sample" hidden>* 소표본 (20명 미만) · 인원수와 함께 해석하세요.</p>
+      <div class="terrain-stage"><canvas tabindex="0" role="img" aria-label="근속 4구간과 급여·야근 4조건의 이직 비율" aria-describedby="${id}-help"></canvas>
+      <div class="terrain-tooltip" aria-hidden="true" hidden><strong></strong><span></span></div></div>
+      <div class="terrain-bottom"><div class="terrain-ranges" role="group" aria-label="비교할 회사 근속 구간">
+      ${tenureGroups.map((item,index)=>`<button type="button" data-range="${index}">${item.label}</button>`).join('')}</div>
+      <p id="${id}-help" class="terrain-help">드래그로 회전 · 막대를 눌러 비교</p></div></div>`;
+  }
+  function updateTerrain(host, terrain, group, state) {
+    const bars=allCells(group);
+    host.querySelector('.terrain-sample').hidden=!bars.some(b=>b.smallSample);
+    const ceiling=Math.max(60,Math.ceil(Math.max(...bars.map(s=>s.rate??0))/20)*20);
+    terrain.update(bars,state.tenure,ceiling,state.pair);
+    host.querySelectorAll('[data-range]').forEach(b=>b.setAttribute('aria-pressed', String(+b.dataset.range===state.tenure)));
+  }
+  function renderSignals() {
+    const group=selectedRows(), host=byId('terrain');
+    if(!mainTerrain){
+      host.innerHTML=terrainMarkup('main-terrain');
+      mainTerrain=window.RetentionTerrain.mount(host, (i,flag)=>{selectBar(main,i,flag);renderSignals();});
     }
-    return '<table class="heat-table"><caption class="sr-only">회사 근속 구간과 야근 여부에 따른 이직 비율 및 이직 인원</caption>' +
-      '<thead><tr><th scope="col">회사 근속</th><th scope="col">비야근군</th><th scope="col">야근군</th></tr></thead><tbody>' +
-      tenureGroups.map((item, index) => {
-        const stats = overtimeStats(group, index);
-        return '<tr><th scope="row">' + item.label + '</th>' + cell(stats.No, index, 'No') +
-          cell(stats.Yes, index, 'Yes') + '</tr>';
-      }).join('') + '</tbody></table><p class="chart-foot">이직 인원 / 집단 인원 · 소표본은 20명 미만 · —는 해당 인원 없음</p>';
+    updateTerrain(host,mainTerrain,group,main);
+    byId('heat').innerHTML=heatmap(group,main.tenure);
+    byId('comparison').innerHTML=compareMarkup(group,main);
+    byId('slope').innerHTML=slopeMarkup(group,main);
   }
-
-  function chartCeiling(group) {
-    const rates = terrainData(group).map(bar => bar.rate ?? 0);
-    const all = Object.values(overtimeStats(group)).filter(displayable).map(stat => stat.rate);
-    return Math.max(60, Math.ceil(Math.max(...rates, ...all) / 20) * 20);
-  }
-
-  function compareMarkup(group, tenure) {
-    const stats = overtimeStats(group, tenure);
-    const gap = displayable(stats.Yes) && displayable(stats.No) ? stats.Yes.rate - stats.No.rate : null;
-    const total = summarize(group);
-    const leavers = stats.Yes.left + stats.No.left;
-    const share = total.left > 0 ? 100 * leavers / total.left : null;
-    const range = tenure === null ? '근속 전체' : '근속 ' + tenureGroups[tenure].label;
-    const max = chartCeiling(group);
-    const bars = [['야근군', stats.Yes, 'overtime'], ['비야근군', stats.No, 'regular']];
-    return '<div class="comparison"><div class="range">' + range + '</div><div class="gap">' +
-      gapMetric(gap) + '</div><p class="gap-note">' +
-      (gap === null ? '한쪽이라도 인원이 없으면 격차를 계산하지 않습니다.' :
-        '야근군 이직 비율 − 비야근군 이직 비율' +
-        (smallSample(stats.Yes) || smallSample(stats.No) ? '<br><span class="sample-caution">소표본 포함 · 인원수를 함께 확인하세요.</span>' : '')) +
-      '</p><div class="bars">' + bars.map(([label, stat, kind]) =>
-        '<div class="bar-item"><div class="bar-label"><span class="' + kind + '">' + label + '</span><strong>' +
-        (displayable(stat) ? pct(stat.rate) : '—') + '</strong></div><div class="bar-track" aria-hidden="true">' +
-        '<i class="' + kind + '" style="width:' + (displayable(stat) ? stat.rate / max * 100 : 0) +
-        '%"></i></div><small>' + (stat.n ? ratio(stat) + ' 이직' + sampleNote(stat) : '해당 인원 없음') + '</small></div>'
-      ).join('') + '<div class="axis" aria-hidden="true"><span>0%</span><span>' +
-      max / 2 + '%</span><span>' + max + '%</span></div></div>' +
-      (tenure === null ? '' : '<div class="departure-share">' +
-        (share === null ? '' : '<i aria-hidden="true" style="--share:' + share + '%"></i>') +
-        '<p>전체 이직자 중 이 구간의 비중</p>' +
-        '<div><strong>' + pct(share) + '</strong><span>' + (total.left ? num(leavers) + ' / ' + num(total.left) +
-        '명' + sampleNote({ n: total.left }) : '이직자 없음') + '</span></div></div>') + '</div>';
-  }
-
   function rankedRoles(group, key) {
     const stats = distinct(group, 'role').map(name => ({
       name, ...summarize(group.filter(row => row.role === name))
@@ -258,57 +233,6 @@
       summary + selected + '</aside></div>';
   }
 
-  function terrainMarkup(id) {
-    return '<div class="terrain-chart"><div class="terrain-tools">' +
-      '<div class="terrain-legend"><span><i></i>비야근군</span><span><i></i>야근군</span></div>' +
-      '<div class="camera-controls"><button type="button" class="terrain-home" aria-pressed="true" data-camera-home>전체 보기</button>' +
-      '<button type="button" aria-pressed="false" data-camera-focus>핵심 비교 보기</button></div></div>' +
-      '<p class="terrain-sample" hidden>* 소표본 (20명 미만) · 인원수와 함께 해석하세요.</p>' +
-      '<div class="terrain-stage"><canvas tabindex="0" role="img" aria-label="근속 구간과 야근 여부의 3차원 이직 비율" ' +
-      'aria-describedby="' + id + '-help"></canvas><div class="terrain-tooltip" aria-hidden="true" hidden>' +
-      '<strong></strong><span></span></div></div>' +
-      '<div class="terrain-bottom"><div class="terrain-ranges" role="group" aria-label="비교할 회사 근속 구간">' +
-      tenureGroups.map((item, index) => '<button type="button" data-range="' + index +
-        '" aria-pressed="false">' + item.label + '</button>').join('') +
-      '</div><p id="' + id + '-help" class="terrain-help">드래그로 회전 · 막대를 눌러 비교<span class="sr-only"> · 방향키로도 회전할 수 있습니다. 정확한 값은 비교 차트와 2D 표에서 확인할 수 있습니다.</span></p></div></div>';
-  }
-
-  function terrainData(group) {
-    return tenureGroups.flatMap(({ label }, index) => {
-      const stats = overtimeStats(group, index);
-      return ['No', 'Yes'].map(flag => {
-        const stat = stats[flag];
-        return { index, flag, label, ...stat, smallSample: smallSample(stat) };
-      });
-    });
-  }
-
-  function updateTerrain(host, terrain, group, tenure) {
-    const bars = terrainData(group);
-    host.querySelector('.terrain-sample').hidden = !bars.some(bar => bar.smallSample);
-    terrain.update(bars, tenure, chartCeiling(group));
-    host.querySelectorAll('[data-range]').forEach(button => {
-      button.setAttribute('aria-pressed', String(Number(button.dataset.range) === tenure));
-    });
-  }
-
-  function selectTenure(index) {
-    selectedTenure = index;
-    renderSignals();
-  }
-
-  function renderSignals() {
-    const group = selectedRows();
-    if (!mainTerrain) {
-      byId('terrain').innerHTML = terrainMarkup('main-terrain');
-      mainTerrain = window.RetentionTerrain.mount(byId('terrain'), selectTenure);
-    }
-    updateTerrain(byId('terrain'), mainTerrain, group, selectedTenure);
-    byId('heat').innerHTML = heatmap(group, selectedTenure);
-    byId('comparison').innerHTML = compareMarkup(group, selectedTenure);
-    byId('all-tenure').setAttribute('aria-pressed', String(selectedTenure === null));
-  }
-
   function showChart(is3D) {
     byId('view-3d').setAttribute('aria-pressed', String(is3D));
     byId('view-2d').setAttribute('aria-pressed', String(!is3D));
@@ -355,68 +279,105 @@
     byId('role-table').hidden = is3D;
   }
 
-  function render() {
-    const group = selectedRows();
-    const early = overtimeStats(group, 0);
-    byId('scope').textContent = scopeName() + ' · ' + num(group.length) + '명';
-    byId('hero-summary').innerHTML = heroSummary(early);
-
-    byId('kpis').innerHTML = kpiCards(group);
-    byId('action-evidence').innerHTML = '<strong>' + html(scopeName()) + ' 근속 0–2년</strong> · ' +
-      earlyRates(early) + '. 우리 팀에서는 어떤 업무가 야근으로 이어지는지 확인합니다.';
-    renderSignals();
-    renderRoles();
-  }
-
   function deckHeading(label, title, description) {
     return '<div class="overline">' + label + '</div><h2 id="deck-title">' + title + '</h2><p class="deck-intro">' + description + '</p>';
   }
 
+
+  function slopeMarkup(group,state){
+    const c=cells(group,state.tenure);
+    const series=[{name:'급여 하위',a:c[1],b:c[3],color:'#d04a21'},{name:'급여 상위',a:c[0],b:c[2],color:'#107b70'}];
+    const ys=series.map(s=>[s.a,s.b].map(v=>v.n?210-v.rate*1.9:null));
+    const points=series.map((s,j)=>{
+      const [y1,y2]=ys[j];
+      const path=(y1===null||y2===null)?'':`<line x1="76" x2="404" y1="${y1}" y2="${y2}" stroke="${s.color}" stroke-width="3.5" ${j?'stroke-dasharray="8 6"':''}/>`;
+      return path+[s.a,s.b].map((v,k)=>{
+        if(!v.n)return '';
+        const x=k?404:76, y=ys[j][k];
+        const close=ys[1-j][k]!==null&&Math.abs(y-ys[1-j][k])<22;
+        const shift=close ? (j?-11:11):0;
+        return `<circle cx="${x}" cy="${y}" r="${j?4:6}" fill="${s.color}" stroke="white" stroke-width="1.5"><title>${s.name} ${k?'야근':'비야근'} · ${count(v)}</title></circle>
+          <text x="${k?415:65}" y="${y+shift+5}" text-anchor="${k?'start':'end'}" fill="${s.color}">${pct(v.rate)}${v.smallSample?'*':''}</text>`;
+      }).join('');
+    }).join('');
+    return `<header class="panel-head"><div><h2>급여에 따라 야근군과 비야근군의 격차는 얼마나 다를까?</h2>
+      <p>${titleFor(state.tenure)} · ${scopeText()} · 각 선의 양 끝은 서로 다른 직원 집단입니다.</p></div>
+      <div class="toggle range-choice" aria-label="급여별 격차의 근속 구간">${tenureGroups.map((v,i)=>`<button data-slope="${i}" aria-pressed="${i===state.tenure}">${v.label}</button>`).join('')}</div></header>
+      <div class="slope-content"><svg class="slopes" viewBox="0 0 480 252" aria-label="급여 수준별 비야근군과 야근군의 이직 비율 비교" role="img">
+      ${[0,25,50,75,100].map(p=>`<line x1="76" x2="404" y1="${210-p*1.9}" y2="${210-p*1.9}" stroke="#d8dfdb" stroke-width="1"/>
+      <text x="240" y="${206-p*1.9}" class="scale" text-anchor="middle">${p}%</text>`).join('')}
+      ${points}<text x="76" y="244" text-anchor="middle">비야근</text><text x="404" y="244" text-anchor="middle">야근</text></svg>
+      <div class="slope-info">${series.map(s=>`<article style="--accent:${s.color}"><header><b>${s.name}</b><strong>${delta(gap(s.b,s.a))}</strong></header>
+      <p>비야근 ${pct(s.a.rate)} (${count(s.a)})</p><p>야근 ${pct(s.b.rate)} (${count(s.b)})</p></article>`).join('')}
+      <p>야근군 − 비야근군 · 직급과 직무 구성이 다를 수 있어 급여의 효과로 단정할 수 없습니다.${c.some(s=>s.smallSample)?' * 소표본은 20명 미만입니다.':''}</p></div></div>`;
+  }
+  function simMarkup(group,state){
+    const values=state.sim.map(([t,id])=>cells(group,t)[id]);
+    const d=gap(...values);
+    const same=state.sim[0].join()===state.sim[1].join();
+    const explanation=d===null?'양쪽 모두 인원이 있는 조건을 선택해 보세요.':same?'같은 집단입니다. 조건 하나를 바꿔 비교해 보세요.':
+      !d?'두 집단의 관측 이직 비율이 같습니다.':`조건 ${d>0?'A':'B'}의 관측 이직 비율이 ${Math.abs(d).toFixed(1)}%p 높습니다.`;
+    return `<header class="panel-head"><div><h2>나의 근무 조건 비교</h2><p>${scopeText()} · 두 조건을 선택하면 시트에서 해당하는 직원 집단을 찾아 비교합니다.</p></div>
+      <button type="button" class="button compact" data-default>기본 조건 복원</button></header>
+      <div class="sim-grid">${values.map((s,i)=>{
+        const name='조건 '+'AB'[i];
+        const select=(label,key,list,v)=>`<label>${label}<select data-side="${i}" data-field="${key}" aria-label="${name} ${label}">${opts(list,v)}</select></label>`;
+        return `<article style="--accent:${inks[s.flag]}"><header><h3>${name}</h3><strong>${pct(s.rate)}</strong></header>
+        <div class="controls">${select('회사 근속','t',tenureGroups.map(x=>x.label),s.index)}
+        ${select('월급여','p',['상위','하위'],s.flag%2)}${select('야근 여부','o',['비야근','야근'],s.flag>>1)}</div>
+        <div class="meter"><i style="width:${s.rate??0}%"></i></div>
+        <p>${count(s)} · 구간 중앙값 ${threshold(s.index)}</p></article>`;
+      }).join('')}</div>
+      <div class="sim-result" aria-live="polite"><strong>${explanation}</strong>
+      <p>${values.some(s=>s.smallSample)?'소표본이 포함되어 있습니다. ':''}월급여 상·하위는 근속 구간별 중앙값 기준입니다. 개인의 이직 확률을 예측하지 않습니다.</p></div>`;
+  }
+  function render() {
+    const group=selectedRows();
+    byId('scope').textContent=scopeName()+' · '+num(group.length)+'명';
+    byId('hero-summary').innerHTML=heroSummary(group);
+    byId('kpis').innerHTML=kpiCards(group);
+    byId('thresholds').textContent=tenureGroups.map((v,i)=>v.label+' '+threshold(i)).join('　·　')+' (원본 시트 단위)';
+    renderSignals();
+    byId('simulate').innerHTML=simMarkup(group,main);
+    renderRoles();
+  }
+  function renderDeckSignals() {
+    const host=byId('deck-terrain'),g=selectedRows();
+    updateTerrain(host,deckTerrain,g,story);
+    byId('deck-compare').innerHTML=compareMarkup(g,story);
+  }
   function renderDeck() {
     deckTerrain?.destroy();
-    deckTerrain = undefined;
-    const group = selectedRows();
-    const early = overtimeStats(group, 0);
-    const context = html(scopeName()) + ' · ' + num(group.length) + '명';
-    const scope = department.value ? html(names(deptNames, department.value)) : '전체 조직';
-    const pages = [
-      () => deckHeading('현황 · ' + context, '입사 초기, 야근 여부에 따라 얼마나 다를까?', heroSummary(early)) +
-        '<div class="kpis deck-kpis">' + kpiCards(group) + '</div>' +
-        '<div class="deck-opening"><div><strong>근속 0–2년</strong><p>야근 여부별 관측 이직 비율</p></div>' +
-        ['No', 'Yes'].map(flag => '<div><span>' + (flag === 'Yes' ? '야근군' : '비야근군') + '</span><strong>' +
-          pct(early[flag].rate) + '</strong><small>' +
-          (early[flag].n ? ratio(early[flag]) + ' 이직' + sampleNote(early[flag]) : '해당 인원 없음') + '</small></div>').join('') + '</div>',
-      () => deckHeading('패턴 · ' + context, '같은 근속 구간에서 비교하면?', '야근 여부에 따른 관측 이직 비율과 표본 수') +
-        '<div class="signals-grid deck-grid"><div class="panel terrain-panel deck-terrain-panel" id="deck-terrain">' +
-        terrainMarkup('presentation-terrain') + '</div><div class="panel compare-panel" id="deck-compare" aria-live="polite">' +
-        compareMarkup(group, deckTenure) + '</div></div>',
-      () => deckHeading('우선순위 · ' + scope, '어느 직무에 이직이 집중될까?', '이직 비율과 인원을 바꿔 직무별 순위를 비교합니다.') +
-        '<div class="panel roles-panel deck-role"><div class="toggle deck-role-toggle" role="group" aria-label="직무별 정렬 기준">' +
-        '<button type="button" data-deck-role-sort="rate">이직 비율</button>' +
-        '<button type="button" data-deck-role-sort="count">이직 인원</button></div><div id="deck-role-board"></div></div>',
-      () => deckHeading('실행 · ' + context, '야근이 몰리는 업무부터 확인', '관측된 차이를 근거로 실제 팀의 업무 배치와 온보딩을 점검할 가설을 세웁니다.') +
-        '<div class="actions-grid">' + document.querySelector('#actions .actions-grid').innerHTML + '</div>' +
-        '<p class="deck-caveat">표본의 관측 이직 비율입니다. 야근의 인과효과, 개인별 이직 가능성, 기간별 이직률은 이 자료로 판단할 수 없습니다.</p>'
+    deckTerrain=undefined;
+    const group=selectedRows(), c=cells(group,0);
+    const heading=(title,desc)=>deckHeading(tabs[slide]+' · '+scopeText(),title,desc);
+    const pages=[
+      ()=>heading('높은 급여는 야근을 보상할 수 있을까?',heroSummary(group))+
+        '<div class="kpis">'+kpiCards(group)+'</div>'+
+        `<div class="deck-opening"><div><strong>근속 0–2년</strong><p>월급여 중앙값 ${threshold(0)} 기준</p></div>
+        ${[1,2].map(j=>`<div><span>급여 ${c[j].title}</span><strong>${pct(c[j].rate)}</strong><small>${count(c[j])}</small></div>`).join('')}</div>`,
+      ()=>heading('근속 구간별로 네 조건을 비교하면?','급여는 같은 근속 구간 내 월급여 중앙값 기준입니다. A와 B를 바꿔 비교해 보세요.')+
+        '<div class="signals-grid deck-grid"><div class="panel terrain-panel" id="deck-terrain">'+terrainMarkup('presentation-terrain')+
+        '</div><div class="panel compare-panel" id="deck-compare" aria-live="polite"></div></div>',
+      ()=>heading('야근 여부에 따른 격차를 살펴봅니다','각 급여 집단에서 비야근과 야근을 비교합니다.')+'<div class="panel pay-panel" id="deck-slope">'+slopeMarkup(group,story)+'</div>',
+      ()=>heading('어떤 근무 조건을 선택하시겠어요?','급여와 야근 조건을 바꿔 두 집단의 이직 비율을 살펴보세요.')+'<div class="panel pay-panel" id="deck-sim">'+simMarkup(group,story)+'</div>',
+      ()=>deckHeading('관심 직무 · '+html(department.value?names(deptNames,department.value):'전체 부서'),'어느 직무에 이직이 집중될까?','같은 부서 범위에서 이직 비율과 인원으로 순위를 비교합니다.')+
+        '<div class="panel roles-panel deck-role"><div class="toggle deck-role-toggle" role="group" aria-label="직무별 정렬 기준"><button type="button" data-deck-role-sort="rate">이직 비율</button><button type="button" data-deck-role-sort="count">이직 인원</button></div><div id="deck-role-board"></div></div>',
+      ()=>heading('면접에서 꼭 물어볼 세 가지','급여와 함께 실제 업무 시간, 추가 보상, 초기 적응 지원을 확인하세요.')+
+        '<div class="actions-grid">'+byId('actions').querySelector('.actions-grid').innerHTML+'</div>'+
+        '<p class="deck-caveat">IBM 가상 직원 자료입니다. 근속 초기에는 경력 입사자도 포함됩니다. 국내 직무별 이직률이나 급여의 인과효과로 해석할 수 없습니다.</p>'
     ];
-    byId('deck-body').innerHTML = pages[slide]();
-    byId('deck-body').scrollTop = 0;
-    if (slide === 1) {
-      const host = byId('deck-terrain');
-      deckTerrain = window.RetentionTerrain.mount(host, index => {
-        deckTenure = index;
-        updateTerrain(host, deckTerrain, group, deckTenure);
-        byId('deck-compare').innerHTML = compareMarkup(group, deckTenure);
-      });
-      updateTerrain(host, deckTerrain, group, deckTenure);
+    byId('deck-body').innerHTML=pages[slide]();
+    byId('deck-body').scrollTop=0;
+    if(slide===1){
+      deckTerrain=window.RetentionTerrain.mount(byId('deck-terrain'),(i,flag)=>{selectBar(story,i,flag);renderDeckSignals();});
+      renderDeckSignals();
     }
-    if (slide === 2) renderDeckRoles();
-    byId('deck-pages').innerHTML = ['현황', '패턴', '직무', '실행'].map((label, index) =>
-      '<button type="button" data-slide="' + index + '" class="page-dot"' +
-      (index === slide ? ' aria-current="step"' : '') + '>' + label + '</button>').join('');
-    byId('prev-slide').disabled = slide === 0;
-    byId('next-slide').disabled = slide === pages.length - 1;
+    if(slide===4)renderDeckRoles();
+    byId('deck-pages').innerHTML=tabs.map((label,i)=>`<button type="button" data-slide="${i}" class="page-dot" ${i===slide?'aria-current="step"':''}>${label}</button>`).join('');
+    byId('prev-slide').disabled=slide===0;
+    byId('next-slide').disabled=slide===pages.length-1;
   }
-
   function renderDeckRoles() {
     deck.querySelectorAll('[data-deck-role-sort]').forEach(button => {
       button.setAttribute('aria-pressed', String(button.dataset.deckRoleSort === deckRoleSort));
@@ -436,8 +397,7 @@
     try {
       const result = await load();
       const filters = [department.value, role.value];
-      ({ rows, invalid } = result);
-      baseline = summarize(rows);
+      ({ rows, invalid, medians } = result);
       department.innerHTML = options(distinct(rows, 'department'), deptNames, '전체 부서');
       if ([...department.options].some(option => option.value === filters[0])) department.value = filters[0];
       updateRoles(filters[1]);
@@ -471,7 +431,7 @@
   byId('reset').addEventListener('click', () => {
     department.value = '';
     updateRoles();
-    selectedTenure = 0;
+    main = start();
     mainTerrain.reset();
     showChart(true);
     showRoleView(true);
@@ -481,12 +441,11 @@
   byId('heat').addEventListener('click', event => {
     const button = event.target.closest('[data-tenure]');
     if (!button) return;
-    selectedTenure = Number(button.dataset.tenure);
+    main.tenure = Number(button.dataset.tenure);
     const flag = button.dataset.flag;
     renderSignals();
-    byId('heat').querySelector('[data-tenure="' + selectedTenure + '"][data-flag="' + flag + '"]')?.focus({ preventScroll: true });
+    byId('heat').querySelector('[data-tenure="' + main.tenure + '"][data-flag="' + flag + '"]')?.focus({ preventScroll: true });
   });
-  byId('all-tenure').addEventListener('click', () => selectTenure(null));
   byId('view-3d').addEventListener('click', () => showChart(true));
   byId('view-2d').addEventListener('click', () => showChart(false));
   byId('by-rate').addEventListener('click', () => { sortKey = 'rate'; renderRoles(); });
@@ -506,7 +465,7 @@
   byId('source').href = source;
   byId('open-deck').addEventListener('click', () => {
     slide = 0;
-    deckTenure = selectedTenure ?? 0;
+    story = structuredClone(main);
     deckRoleSort = sortKey;
     renderDeck();
     deck.showModal();
@@ -532,11 +491,51 @@
     renderDeckRoles();
   });
   deck.addEventListener('keydown', event => {
+    if(event.target.tagName==='SELECT')return;
     const button = event.key === 'ArrowRight' ? byId('next-slide') :
       event.key === 'ArrowLeft' ? byId('prev-slide') : null;
     if (!button) return;
     event.preventDefault();
     if (!button.disabled) button.click();
+  });
+
+  // Scope presentation interactions separately from the main dashboard.
+  function refreshSim(inDeck, selector) {
+    const panel=byId(inDeck?'deck-sim':'simulate');
+    panel.innerHTML=simMarkup(selectedRows(),inDeck?story:main);
+    panel.querySelector(selector)?.focus({preventScroll:true});
+  }
+  document.addEventListener('change',e=>{
+    const el=e.target, inDeck=deck.contains(el), state=inDeck?story:main;
+    if(el.matches('[data-pair]')){
+      const j=+el.dataset.pair,v=+el.value;
+      if(v===state.pair[1-j])state.pair[1-j]=state.pair[j];
+      state.pair[j]=v;
+      if(inDeck)renderDeckSignals();else renderSignals();
+      byId(inDeck?'deck-compare':'comparison').querySelector('[data-pair="'+j+'"]').focus({preventScroll:true});
+    }
+    if(el.matches('[data-side]')){
+      const {side,field}=el.dataset;
+      const row=state.sim[side],v=+el.value;
+      if(field==='t')row[0]=v;
+      if(field==='p')row[1]=(row[1]&2)+v;
+      if(field==='o')row[1]=2*v+(row[1]%2);
+      refreshSim(inDeck,'[data-side="'+side+'"][data-field="'+field+'"]');
+    }
+  });
+  document.addEventListener('click',e=>{
+    const el=e.target.closest('[data-slope],[data-default]');
+    if(!el)return;
+    const inDeck=deck.contains(el), state=inDeck?story:main;
+    if(el.matches('[data-default]')){
+      state.sim=start().sim;
+      refreshSim(inDeck,'[data-default]');
+    } else {
+      state.tenure=+el.dataset.slope;
+      const target=byId(inDeck?'deck-slope':'slope');
+      if(inDeck)target.innerHTML=slopeMarkup(selectedRows(),state);else renderSignals();
+      target.querySelector('[data-slope="'+state.tenure+'"]').focus({preventScroll:true});
+    }
   });
   function updateNavigation() {
     const active = [...document.querySelectorAll('.nav a')].find(link => link.hash === window.location.hash);

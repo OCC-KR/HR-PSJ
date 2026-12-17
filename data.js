@@ -1,7 +1,7 @@
 (() => {
   const sheet = 'https://docs.google.com/spreadsheets/d/1ezVX8CuAOnp07PdeSxoLL6-GeNhf0EbjrXgXw3nn7bY';
   const columns = [
-    ['C', '이직'], ['E', '부서'], ['K', '직무'], ['O', '야근여부'], ['U', '근속년수(회사)']
+    ['C', '이직'], ['E', '부서'], ['K', '직무'], ['M', '월급여'], ['O', '야근여부'], ['U', '근속년수(회사)']
   ];
   const tenureGroups = [
     { label: '0–2년', max: 2 }, { label: '3–5년', max: 5 },
@@ -23,10 +23,11 @@
     for (const row of table.rows) {
       const values = columns.map((_, index) => row.c?.[index]?.v ?? null);
       if (values.every(value => value === null || value === '')) continue;
-      const [attrition, department, role, overtime, tenure] = values;
+      const [attrition, department, role, pay, overtime, tenure] = values;
       if (![0, 1, '0', '1'].includes(attrition) ||
           typeof department !== 'string' || !department.trim() ||
           typeof role !== 'string' || !role.trim() ||
+          !Number.isFinite(pay) || pay < 0 ||
           !['Yes', 'No'].includes(overtime) ||
           typeof tenure !== 'number' || !Number.isInteger(tenure) || tenure < 0) {
         invalid += 1;
@@ -34,11 +35,22 @@
       }
       rows.push({
         left: Number(attrition), department: department.trim(), role: role.trim(),
-        overtime, tenureGroup: tenureGroups.findIndex(group => tenure <= group.max)
+        pay, overtime, tenureGroup: tenureGroups.findIndex(group => tenure <= group.max)
       });
     }
     if (!rows.length) throw new Error('시트에 분석할 수 있는 행이 없습니다.');
-    return { rows, invalid };
+    // Assign pay bands before filtering so a department change cannot move the threshold.
+    const medians = tenureGroups.map((_, i) => {
+      const values = rows.filter(r => r.tenureGroup === i).map(r => r.pay).sort((a,b) => a-b);
+      const middle = Math.floor(values.length / 2);
+      if (!values.length) return null;
+      return values.length % 2 ? values[middle] : (values[middle-1] + values[middle]) / 2;
+    });
+    for (const r of rows) {
+      r.high = r.pay >= medians[r.tenureGroup];
+      r.condition = (r.high ? 0 : 1) + (r.overtime === 'Yes' ? 2 : 0);
+    }
+    return { rows, invalid, medians };
   }
 
   function load() {

@@ -1,11 +1,13 @@
 (() => {
-  const colors = {
-    No: { face: '#5bdeca', base: '#188a83', side: '#196678', cap: '#93f8e7', text: '#a3fff1' },
-    Yes: { face: '#ff8351', base: '#dc4825', side: '#a93e34', cap: '#ffbc89', text: '#ffcfab' }
-  };
+  const colors = [
+    { face:'#5bdeca', base:'#188a83', side:'#196678', cap:'#93f8e7', text:'#a3fff1' },
+    { face:'#76aeff', base:'#3465bd', side:'#2d5491', cap:'#b6d8ff', text:'#b6d8ff' },
+    { face:'#ffab50', base:'#e8671c', side:'#aa541e', cap:'#ffd392', text:'#ffdaa1' },
+    { face:'#ff6c59', base:'#cb373d', side:'#9d333a', cap:'#ffa795', text:'#ffafa4' }
+  ];
   const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
   const mix = (a, b, t) => a + (b - a) * t;
-  const initial = { yaw: .44, pitch: .34, focus: 0 };
+  const initial = { yaw: .46, pitch: .42, focus: 0 };
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   function mount(host, onSelect) {
@@ -18,7 +20,8 @@
     const listen = (node, type, handler) => node.addEventListener(type, handler, { signal: controller.signal });
     let selected = 0;
     let data = [];
-    let ceiling = 60;
+    let ceiling = 80;
+    let pairIds = [3, 0];
     let width = 0;
     let height = 0;
     let targets = [];
@@ -47,10 +50,10 @@
       schedule();
     }
 
-    function choose(index) {
+    function choose(index, flag) {
       previousPair = focused && camera.focus === 1 && index !== selected
         ? data.filter(item => item.index === selected) : null;
-      onSelect(index);
+      onSelect(index, flag);
       moveTo(true);
     }
 
@@ -150,7 +153,7 @@
         text(value + '%', edge[0] - 7, edge[1], '#b7c5c4', small ? 10 : 13, 500, 'right');
       }
       line(project(-2, -.76), project(-2, -.76, ceiling), '#8fa5a466');
-      for (const group of data.filter(item => item.flag === 'Yes')) {
+      for (const group of data.filter(item => item.flag === 0)) {
         const [x, y] = project(group.index - 1.5, .76);
         text(group.label, x, y + 21, group.index === selected ? '#ffffff' : '#cedcd9', small ? 11 : 15);
       }
@@ -172,18 +175,19 @@
           const old = previousPair.find(stat => stat.flag === item.flag);
           if (old?.rate != null) rate = mix(old.rate, rate, clamp((time - animation.start) / 440, 0, 1));
         }
-        const x = item.index - 1.5;
-        const z = item.flag === 'No' ? .43 : -.43;
-        const size = mix(.19, .205, focus);
-        const base = plane(x, z, .185, size);
-        const cap = plane(x, z, .185, size, rate || 0);
+        const offset = item.flag - 1.5;
+        const x = item.index - 1.5 + offset * .114 * (1 - focus);
+        const z = mix(-offset * .25, item.flag === pairIds[0] ? .47 : -.47, focus);
+        const size = mix(.084, .19, focus);
+        const base = plane(x, z, size, size);
+        const cap = plane(x, z, size, size, rate || 0);
         return { ...item, base, cap, x, z, distance: x * sin + z * cos };
       }).sort((a, b) => a.distance - b.distance);
 
       const labels = [];
       for (const bar of bars) {
         const { base, cap, rate, flag, index, x, z } = bar;
-        const active = selected === index;
+        const active = selected === index && pairIds.includes(flag);
         const hovered = hover?.flag === flag && hover.index === index;
         const color = colors[flag];
         if (!active && !fade) continue;
@@ -218,14 +222,14 @@
       if (focus > .85 && selected !== null) {
         ctx.save();
         ctx.globalAlpha = (focus - .85) / .15;
-        const pair = data.filter(item => item.index === selected);
+        const pair = pairIds.map(id => data.find(item => item.index === selected && item.flag === id));
         const [no, yes] = pair;
         const valueY = stat => baseline - rise * stat.rate;
         if (!previousPair && pair.every(item => item.rate !== null)) {
           const near = valueY(no);
           const far = valueY(yes);
           const middle = (near + far) / 2;
-          const diff = yes.rate - no.rate;
+          const diff = no.rate - yes.rate;
           const gap = (diff > 0 ? '+' : diff < 0 ? '−' : '') + Math.abs(diff).toFixed(1) + '%p';
           const barEdge = xScale * .225;
           ctx.setLineDash([4, 4]);
@@ -233,27 +237,28 @@
           line([mid + barEdge, far], [mid, far], '#dfebe8');
           ctx.setLineDash([]);
           line([mid, near], [mid, far], '#dfebe8', 1.5);
-          const boxWidth = small ? 68 : 100;
+          const boxWidth = small ? 64 : 106;
           const boxY = Math.min(middle, baseline - 16);
           ctx.beginPath();
           ctx.roundRect(mid - boxWidth / 2, boxY - 14, boxWidth, 28, 8);
           ctx.fillStyle = '#fbfcf7';
           ctx.fill();
-          text(gap, mid, boxY, '#152121', small ? 12 : 17, 800);
+          text(gap, mid, boxY, '#152121', small ? 11 : 17, 800);
         }
         for (const item of pair) {
-          const px = mid + (item.flag === 'No' ? -1 : 1) * .43 * xScale;
-          text(item.flag === 'Yes' ? '야근군' : '비야근군', px, baseline + 18, '#edf2f0', small ? 12 : 15);
+          const px = mid + (item.flag === pairIds[0] ? -1 : 1) * .47 * xScale;
+          text((item.flag === pairIds[0] ? 'A  ' : 'B  ') + item.title, px, baseline + 18, colors[item.flag].text, small ? 11 : 15);
         }
         ctx.restore();
       }
 
       const used = [];
       for (const { x, y, bar, opacity } of labels.reverse().sort((a, b) => Number(a.bar.rate === null) - Number(b.bar.rate === null))) {
-        const size = mix(small ? 12 : 16, small ? 16 : 25, focus);
+        if (focus < .5 && (small || width < 690) && bar.index !== selected && !(hover && hover.index === bar.index && hover.flag === bar.flag)) continue;
+        const size = mix(small ? 11 : width < 840 ? 13 : 15, small ? 15 : 24, focus);
         const caption = bar.rate === null ? (focus > .9 ? '해당 없음' : '—') :
           bar.rate.toFixed(1) + '%' + (bar.smallSample ? '*' : '');
-        let labelY = y - focus * 5;
+        let labelY = Math.max(size*.65, y - focus * 5);
         const overlaps = () => used.some(point => Math.abs(point.x - x) < size * 3.6 && Math.abs(point.y - labelY) < size + 2);
         if (bar.rate === null && overlaps()) continue;
         while (overlaps() && labelY > size * 1.6) labelY -= size + 3;
@@ -326,7 +331,7 @@
       else {
         hover = bar;
         tooltip.hidden = false;
-        tooltip.querySelector('strong').textContent = bar.label + ' · ' + (bar.flag === 'Yes' ? '야근군' : '비야근군');
+        tooltip.querySelector('strong').textContent = bar.label + ' · ' + bar.title;
         tooltip.querySelector('span').textContent = (bar.rate === null ? '해당 없음' : bar.rate.toFixed(1) + '%') +
           ' · ' + bar.n + '명 중 ' + bar.left + '명 이직' + (bar.smallSample ? ' · 소표본' : '');
         tooltip.style.left = clamp(x + 12, 0, width - tooltip.offsetWidth) + 'px';
@@ -337,7 +342,7 @@
     listen(canvas, 'pointerup', event => {
       if (!drag || !event.isPrimary) return;
       const { bar } = hit(event);
-      if (!drag.moved && bar && !focused) choose(bar.index);
+      if (!drag.moved && bar && !focused) choose(bar.index, bar.flag);
       drag = null;
     });
     listen(canvas, 'pointercancel', () => { drag = null; });
@@ -357,7 +362,8 @@
     });
 
     return {
-      update(items, index, max) {
+      update(items, index, max, selection) {
+        pairIds = [...selection];
         data = items;
         selected = index;
         ceiling = max;
