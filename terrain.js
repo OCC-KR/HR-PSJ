@@ -249,16 +249,21 @@
       }
 
       const used = [];
-      for (const { x, y, bar, opacity } of labels.reverse()) {
+      for (const { x, y, bar, opacity } of labels.reverse().sort((a, b) => Number(a.bar.rate === null) - Number(b.bar.rate === null))) {
         const size = mix(small ? 12 : 16, small ? 16 : 25, focus);
-        const caption = bar.rate === null ? (focus > .9 ? (bar.n ? '소표본' : '해당 없음') : '—') : bar.rate.toFixed(1) + '%';
-        if (used.some(point => Math.abs(point.x - x) < size * 3 && Math.abs(point.y - y) < size + 2)) continue;
-        used.push({ x, y });
+        const caption = bar.rate === null ? (focus > .9 ? '해당 없음' : '—') :
+          bar.rate.toFixed(1) + '%' + (bar.smallSample ? '*' : '');
+        let labelY = y - focus * 5;
+        const overlaps = () => used.some(point => Math.abs(point.x - x) < size * 3.6 && Math.abs(point.y - labelY) < size + 2);
+        if (bar.rate === null && overlaps()) continue;
+        while (overlaps() && labelY > size * 1.6) labelY -= size + 3;
+        if (overlaps()) labelY = y + size + 3;
+        used.push({ x, y: labelY });
         ctx.save();
         ctx.globalAlpha = opacity;
         ctx.shadowColor = '#0b1616';
         ctx.shadowBlur = 6;
-        text(caption, x, y - focus * 5, bar.rate === null ? '#b1bfd8' : colors[bar.flag].text, size, 750);
+        text(caption, x, labelY, bar.rate === null ? '#b1bfd8' : colors[bar.flag].text, size, 750);
         ctx.restore();
       }
     }
@@ -322,8 +327,8 @@
         hover = bar;
         tooltip.hidden = false;
         tooltip.querySelector('strong').textContent = bar.label + ' · ' + (bar.flag === 'Yes' ? '야근군' : '비야근군');
-        tooltip.querySelector('span').textContent = (bar.rate === null ? '비율 생략' : bar.rate.toFixed(1) + '%') +
-          ' · ' + bar.n + '명 중 ' + bar.left + '명 이직';
+        tooltip.querySelector('span').textContent = (bar.rate === null ? '해당 없음' : bar.rate.toFixed(1) + '%') +
+          ' · ' + bar.n + '명 중 ' + bar.left + '명 이직' + (bar.smallSample ? ' · 소표본' : '');
         tooltip.style.left = clamp(x + 12, 0, width - tooltip.offsetWidth) + 'px';
         tooltip.style.top = Math.max(0, y - tooltip.offsetHeight - 12) + 'px';
       }

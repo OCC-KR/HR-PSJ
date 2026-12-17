@@ -471,3 +471,7 @@ button.role-rank-row:hover, .role-rank-row.chosen { background: #2a464a; border-
   .deck-role .role-plot-wrap { padding-block: 6px; }
   .deck-role .role-leader { padding-block: 9px; }
 }
+
+.sample-caution { color: #914319; font-size: .91em; font-weight: 620; }
+.terrain-sample { font-size: .84rem; margin: 6px 0 0; color: #ffd3ad; }
+.rank-sample { display: block; font-size: .76rem; color: #ffce9e; font-weight: 540; margin-top: 2px; }
